@@ -1,0 +1,2 @@
+pass
+Verified frozen `qwen4-engine` Distrobox (`nvcc` release `13.0, V13.0.88`, `torch 2.14.1+cu130`, RTX 5070 Ti `sm_120`, `920.3 GB/s` GDDR7 D2D, `102.1 TFLOPS` BF16), Btrfs NOCOW `C` on `models/`, `hf auth whoami` (`user=para-a`, 0 leaked tokens), upgraded harness (`mem_probe.sh`, `gpu_lock.sh`, `power_guard.sh`, `stop_server.sh`, `gpu_microbench.py`, `quality_gate.py`), `python3 -I _tools/links.py` exit `0`, `powerprofilesctl get == balanced`, and `/home/para/llm-engine` untouched.

@@ -1,0 +1,24 @@
+# Environment Report - Stage 01 verified container, storage, auth, and harness
+
+- **Date verified:** 2026-12-10
+- **Host OS & GPU:** CachyOS Linux `7.3.8-1-cachyos`, Ryzen 7 9850X3D, `30.89 GiB` DDR5 (`vm.swappiness=150`, `/dev/zram0` `30.9 GiB`), RTX 5070 Ti (`sm_120`, 70 SMs, `16,303 MiB` GDDR7, driver `620.85.02`, NVIDIA CDI `nvidia.com/gpu=all`)
+- **Container:** `qwen4-engine` rootless Podman Distrobox (`localhost/qwen4-cuda130-ubuntu2404:pinned` `55a814a2d9cf` built from `docker.io/nvidia/cuda:13.0.2-devel-ubuntu24.04` via [Containerfile](../../../container/Containerfile) & [setup_box.sh](../../../container/setup_box.sh))
+- **Pinned CUDA & build toolchain (verified inside `qwen4-engine`):**
+  - `nvcc`: `release 13.0, V13.0.88` (`nvcc 13.2.78` avoided per [_shared/constraints.md](../../../_shared/constraints.md))
+  - `gcc`: `13.3.0` (`Ubuntu 13.3.0-6ubuntu2~24.04`) · `cmake`: `3.28.3` · `ninja`: `1.11.1` · `TORCH_CUDA_ARCH_LIST=12.0`
+- **Isolated Python (`box-home/venv`):** `uv` Python `3.12.16`, `torch 2.14.1+cu130` (`torch.version.cuda == 13.0`, `CUDA: True`, `(12, 0)`), `huggingface-hub 2.7.0`, `hf-xet 1.8.2`, `transformers 5.27.0`, `gguf 0.19.0`, `safetensors 0.8.0`. Zero host CUDA or host Python changes (`paru -Syu`-immune).
+- **Storage (`models/`):** Btrfs NOCOW (`chattr +C`) confirmed via `lsattr -d` (`---------------C------`) on `models/`, `models/gguf/`, `models/basalt/`, and `models/dflash2/`.
+- **Hugging Face Auth:** Host credentials propagated with `0600` perms into gitignored `box-home/.cache/huggingface/{token,stored_tokens}`; `hf auth whoami` verified `user=para-a` both on host and inside `qwen4-engine` (`0` secrets in `git ls-files`).
+- **Upgraded Harness Verification:**
+  - `scripts/mem_probe.sh`: live cgroup v2 `memory.stat` separates anonymous RSS (`anon_rss_mib=31`) from clean mmap page cache (`mmap_file_cache_mib=1065`), enforces `VRAM <= 14.0 GiB` (total GPU `<= 16,050 MiB`), `RAM <= 24.5 GiB`, `SwapUsed <= 64 MiB` (`2 MiB` live; synthetic breach tested), and accounts `(llama-server|basalt|strata|python|tabby|exllama)`.
+  - `scripts/gpu_lock.sh`: verified exclusive `flock` contention & timeout (`rc=75`) over `logs/gpu.lock`.
+  - `scripts/power_guard.sh`: verified `performance` lock during microbench and clean restore to `balanced`.
+  - `scripts/stop_server.sh`: PID-file graceful drain for `llama-server` & `basalt` (never `pkill -f`), clean dry-run verified.
+  - `scripts/quality_gate.py`: 7/7 multi-engine (`--engine llama|basalt`) unit-tested for Qwen4 thinking toggles, `max_tokens >= 2048` + `temp=1.0, top_p=0.95, top_k=20`, dual-mode hard-refusal + soft-deflection checks, and DE/FR/NL/JA/KO/EN Hanzi-leakage detection.
+- **Live `scripts/gpu_microbench.py` (serialized under `scripts/gpu_lock.sh`, `performance` profile restored to `balanced`):**
+  - GDDR7 D2D copy: **`920.3 GB/s`** median (`927.0 GB/s` peak; matches `+3000 MHz` OC profile)
+  - BF16 GEMM (`4096³` / `8192³`): **`102.10` / `100.79 TFLOPS`** · FP16 GEMM (`8192³`): **`100.47 TFLOPS`**
+  - PCIe Gen 5 × 16 pinned H2D / D2H: **`52.84` / `58.10 GB/s`**
+  - Crucial T705 Btrfs NOCOW (`models/`): **`10.87 GB/s`** read / **`7.28 GB/s`** write
+  - Full Qwen4-35B-A3B rooflines and VRAM/KV/PLE budgets live in single-home [_shared/hardware-ceilings.md](../../../_shared/hardware-ceilings.md).
+- **ICM Link & Isolation Checks:** `python3 -I _tools/links.py` exited `0` (`0 broken`); `/home/para/llm-engine` and `~/.local/bin/qwen-serve` / `qwen-stop` confirmed 100% unmodified.
