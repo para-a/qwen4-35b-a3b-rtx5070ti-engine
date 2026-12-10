@@ -8,6 +8,7 @@ set -euo pipefail
 
 ROOT="/home/para/qwen4-engine"
 STATE_FILE="$ROOT/logs/.saved_power_profile"
+SWAP_BASE_FILE="$ROOT/logs/.swap_baseline_mib"
 CMD="${1:-status}"
 
 show_status() {
@@ -40,6 +41,7 @@ case "$CMD" in
     if [ ! -f "$STATE_FILE" ]; then
       powerprofilesctl get > "$STATE_FILE" 2>/dev/null || echo "balanced" > "$STATE_FILE"
     fi
+    awk '/^SwapTotal:/{t=$2}/^SwapFree:/{f=$2}END{u=t-f;if(u<0)u=0;printf "%d\n",int((u+512)/1024)}' /proc/meminfo > "$SWAP_BASE_FILE" 2>/dev/null || true
     powerprofilesctl set performance 2>/dev/null || true
     busy=$(nvidia-smi --query-compute-apps=pid --format=csv,noheader 2>/dev/null | grep -c '[0-9]' || true)
     if [ "${busy:-0}" -gt 0 ]; then
@@ -49,6 +51,7 @@ case "$CMD" in
     show_status
     ;;
   restore)
+    rm -f "$SWAP_BASE_FILE"
     if [ -f "$STATE_FILE" ]; then
       prev=$(tr -d '[:space:]' < "$STATE_FILE")
       prev="${prev:-balanced}"

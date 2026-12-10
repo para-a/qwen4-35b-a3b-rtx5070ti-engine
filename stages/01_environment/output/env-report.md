@@ -10,7 +10,7 @@
 - **Storage (`models/`):** Btrfs NOCOW (`chattr +C`) confirmed via `lsattr -d` (`---------------C------`) on `models/`, `models/gguf/`, `models/basalt/`, and `models/dflash2/`.
 - **Hugging Face Auth:** Host credentials propagated with `0600` perms into gitignored `box-home/.cache/huggingface/{token,stored_tokens}`; `hf auth whoami` verified `user=para-a` both on host and inside `qwen4-engine` (`0` secrets in `git ls-files`).
 - **Upgraded Harness Verification:**
-  - `scripts/mem_probe.sh`: live cgroup v2 `memory.stat` separates anonymous RSS (`anon_rss_mib=31`) from clean mmap page cache (`mmap_file_cache_mib=1065`), enforces `VRAM <= 14.0 GiB` (total GPU `<= 16,050 MiB`), `RAM <= 24.5 GiB`, `SwapUsed <= 64 MiB` (`2 MiB` live; synthetic breach tested), and accounts `(llama-server|basalt|strata|python|tabby|exllama)`.
+  - `scripts/mem_probe.sh`: live cgroup v2 `memory.stat` + `memory.swap.current` separates anonymous RSS from clean mmap page cache, enforces `VRAM <= 14.0 GiB` (total GPU `<= 16,050 MiB`), `RAM <= 24.5 GiB`, container `cgroup_swap_mib <= 64 MiB` (plus optional `host_swap_delta_mib <= 64 MiB` when baseline is active, reporting `host_swap_used_mib` without false-tripping on static pre-existing host `zram0`), and accounts `(llama-server|basalt|strata|python|tabby|exllama)`.
   - `scripts/gpu_lock.sh`: verified exclusive `flock` contention & timeout (`rc=75`) over `logs/gpu.lock`.
   - `scripts/power_guard.sh`: verified `performance` lock during microbench and clean restore to `balanced`.
   - `scripts/stop_server.sh`: PID-file graceful drain for `llama-server` & `basalt` (never `pkill -f`), clean dry-run verified.

@@ -15,11 +15,11 @@ Host-side operational guardrails (`scripts/mem_probe.sh`, `scripts/power_guard.s
 
 ## Why this shape
 
-CachyOS runs `vm.swappiness=150` with `30.9 GiB` `/dev/zram0`, while Qwen4 Track B uses `mmap` PLE (`10.73 GiB`) and Track C uses `Basalt --ple-io direct`. Separating anonymous RSS (`RssAnon+RssShmem` / cgroup `anon+shmem`) from clean `mmap` page cache avoids false positives while explicitly guarding `SwapTotal - SwapFree <= 64 MiB` and `VRAM <= 14.0 GiB`.
+CachyOS runs `vm.swappiness=150` with `30.9 GiB` `/dev/zram0`, while Qwen4 Track B uses `mmap` PLE (`10.73 GiB`) and Track C uses `Basalt --ple-io direct`. Separating anonymous RSS (`RssAnon+RssShmem` / cgroup `anon+shmem`) from clean `mmap` page cache avoids false positives while enforcing container cgroup v2 `memory.swap.current <= 64 MiB` (plus optional host-swap delta above baseline during `power_guard.sh` runs) and `VRAM <= 14.0 GiB`.
 
 ## Shape
 
-- `scripts/mem_probe.sh:34-48`: enforces compute-app VRAM (`llama-server|basalt|strata|python|tabby|exllama`, `<= 14,336 MiB`), total GPU (`<= 16,050 MiB`), anon RSS (`<= 25,088 MiB`, excluding `file`/`RssFile`), and host swap (`<= 64 MiB`, lines `147-155`).
+- `scripts/mem_probe.sh:36-217`: enforces compute-app VRAM (`llama-server|basalt|strata|python|tabby|exllama`, `<= 14,336 MiB`), total GPU (`<= 16,050 MiB`), anon RSS (`<= 25,088 MiB`, excluding `file`/`RssFile`), and container cgroup v2 `memory.swap.current <= 64 MiB` (plus optional `host_swap_delta_mib <= 64 MiB` when `logs/.swap_baseline_mib` or `HOST_SWAP_BASE_MIB` is set; reports `host_swap_used_mib` without false-tripping on static idle zram0).
 - `scripts/gpu_lock.sh:40-49`: exclusive `flock` over `logs/gpu.lock` serializing all single-GPU jobs.
 - `scripts/stop_server.sh:10-96`: graceful `SIGTERM` drain by PID files (`logs/{inner,server,llama,basalt}.pid`) and scoped `qwen4-engine` GPU PID fallback; never uses `pkill -f`.
 - `scripts/power_guard.sh:38-68`: locks `performance` (refusing battery), restores saved profile (`balanced`).

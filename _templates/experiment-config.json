@@ -18,9 +18,7 @@
     "-fit",
     "off",
     "-ot",
-    "per_layer_token_embd=CPU",
-    "-ot",
-    "token_embd\\.weight=CPU",
+    "per_layer_token_embd=CPU,token_embd\\.weight=CPU",
     "-c",
     "65536",
     "-ub",
@@ -46,7 +44,8 @@
   ],
   "extra_body": {
     "chat_template_kwargs": {
-      "reasoning_effort": "off"
+      "reasoning_effort": "off",
+      "enable_thinking": false
     }
   },
   "temperature": 0.6,

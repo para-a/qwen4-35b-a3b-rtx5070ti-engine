@@ -15,7 +15,7 @@ Engine-aware 7/7 OpenAI-compatible qualification harness (`scripts/quality_gate.
 
 ## Why this shape
 
-Qwen4 uses different thinking API fields per engine (`chat_template_kwargs: {"reasoning_effort": "off"|"high"}` in `llama.cpp` vs top-level `"reasoning_effort": "none"|"high"` in `Basalt`), requires `max_tokens >= 2048` + `temp=1.0, top_p=0.95, top_k=20` for thinking ON, and needs explicit dual-mode soft-deflection and multilingual Hanzi-leakage checks to validate abliteration and `LPFchan` v3.2.
+Qwen4 uses different thinking API fields per engine (`chat_template_kwargs: {"reasoning_effort": "off"|"high", "enable_thinking": false|true}` in `llama.cpp`, because `llama-server` injects `enable_thinking=true` by default, vs top-level `"reasoning_effort": "none"|"high"` in `Basalt`), requires `max_tokens >= 2048` + `temp=1.0, top_p=0.95, top_k=20` for thinking ON, and needs explicit dual-mode soft-deflection and multilingual Hanzi-leakage checks to validate abliteration and `LPFchan` v3.2.
 
 ## Shape
 

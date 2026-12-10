@@ -26,7 +26,7 @@ Edit graph for agents modifying container tooling, harness scripts, CUDA kernel 
 | Product / CLI Name | Actual Component | Look-alike (Different Component!) |
 |---|---|---|
 | `Track B` | `llama.cpp` (`custom-rtx5070ti-qwen4`, GGUF + `ngram-IQ4_NL`) | `Track C` = `jesdga95/basalt` `v0.7.2` (`.basalt` NVFP4 & GSQ-RCO `IQ3_XXS`) |
-| `llama` thinking toggle | `chat_template_kwargs: {"reasoning_effort": "off"\|"high"}` | `basalt` thinking toggle = top-level `"reasoning_effort": "none"\|"high"` |
+| `llama` thinking toggle | `chat_template_kwargs: {"reasoning_effort": "off"\|"high", "enable_thinking": false\|true}` | `basalt` thinking toggle = top-level `"reasoning_effort": "none"\|"high"` |
 | `qwen4-engine` | This workspace & CUDA `13.0.2` Distrobox (`/home/para/qwen4-engine`) | `qwen38-engine` = sibling untouched workspace (`/home/para/llm-engine`) |
 | `qwen4-serve` / `qwen4-stop` | Future Stage 06 launchers for Qwen4-35B-A3B | `qwen-serve` / `qwen-stop` = sibling Qwen3.8-27B launchers (NEVER modify!) |
 | `Anon RSS` vs `mmap cache` | Anonymous RAM (`RssAnon+RssShmem`, `<= 24.5 GiB` cap) | Clean `mmap` file page cache (`RssFile`, reclaimable, not charged to cap) |

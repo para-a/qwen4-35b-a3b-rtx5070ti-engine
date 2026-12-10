@@ -105,9 +105,20 @@ SIMPLIFIED_CN_BIGRAMS = ("因为", "所以", "但是", "这个", "那个", "我�
 
 
 def thinking_payload(engine, enabled):
-    """Return engine-specific thinking toggle fields (never mixing enable_thinking on Qwen4)."""
+    """Return engine-specific thinking toggle fields for Qwen4-35B-A3B.
+
+    llama-server injects `enable_thinking=true` by default into Qwen4-35B-A3B.jinja,
+    so `reasoning_effort="off"` alone returns HTTP 500 unless paired with
+    `enable_thinking=false` (and `reasoning_effort="high"` paired with `enable_thinking=true`).
+    Basalt accepts top-level `reasoning_effort: "none"|"high"`.
+    """
     if engine == "llama":
-        return {"chat_template_kwargs": {"reasoning_effort": "high" if enabled else "off"}}
+        return {
+            "chat_template_kwargs": {
+                "reasoning_effort": "high" if enabled else "off",
+                "enable_thinking": bool(enabled),
+            }
+        }
     if engine == "basalt":
         return {"reasoning_effort": "high" if enabled else "none"}
     raise ValueError(f"Unsupported engine: {engine}")
