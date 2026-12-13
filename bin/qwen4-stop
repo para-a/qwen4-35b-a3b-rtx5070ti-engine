@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# qwen4-stop — Gracefully drains and stops the local Qwen4-35B-A3B server, cleans temp KV mmap,
+# and restores host power profile to balanced.
+set -euo pipefail
+
+ROOT="/home/para/qwen4-engine"
+"$ROOT/scripts/stop_server.sh"
+rm -rf "$ROOT/box-home/tmp/kv-mmap"
+powerprofilesctl set balanced 2>/dev/null || true
+rm -f "$ROOT/logs/.saved_power_profile" "$ROOT/logs/.swap_baseline_mib"
+echo "Host power profile: $(powerprofilesctl get 2>/dev/null || echo unknown)"

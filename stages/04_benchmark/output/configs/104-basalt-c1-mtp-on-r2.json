@@ -1,0 +1,49 @@
+{
+  "name": "104-basalt-c1-mtp-on-r2",
+  "base_url": "http://127.0.0.1:8000",
+  "model": "Qwen4-35B-A3B",
+  "launch": [
+    "env",
+    "BASALT_WAIT_READY=1",
+    "BASALT_READY_TIMEOUT=300",
+    "/home/para/qwen4-engine/scripts/launch_basalt.sh",
+    "/home/para/qwen4-engine/models/basalt/Qwen4-35B-A3B-abliterated-NVFP4.basalt",
+    "--ple-io",
+    "direct",
+    "--resident-budget-gib",
+    "8",
+    "--ram-reserve-mib",
+    "8192",
+    "--checkpoint-pool-mib",
+    "512",
+    "--kv",
+    "int8",
+    "--max-context",
+    "65536",
+    "--drafter",
+    "mtp"
+  ],
+  "stop": [
+    "bash",
+    "/home/para/qwen4-engine/scripts/stop_server.sh"
+  ],
+  "health_timeout_s": 300,
+  "concurrency": 1,
+  "prefill_lengths": [],
+  "extra_body": {
+    "reasoning_effort": "high",
+    "top_p": 0.95,
+    "top_k": 20
+  },
+  "temperature": 1.0,
+  "memory": {
+    "cap_gib": 14.0,
+    "probe": [
+      "bash",
+      "/home/para/qwen4-engine/scripts/mem_probe.sh",
+      "qwen4-engine"
+    ],
+    "interval_s": 3
+  },
+  "require_ac": true
+}

@@ -1,0 +1,136 @@
+{
+  "schema_version": 1,
+  "project": "qwen4-35b-a3b-rtx5070ti-engine",
+  "qualified_date_utc": "2026-12-12",
+  "default_mode": "fast",
+  "hardware": {
+    "gpu": "NVIDIA GeForce RTX 5070 Ti (sm_120, 70 SMs, 16,303 MiB GDDR7)",
+    "driver": "620.85.02",
+    "cuda_container": "localhost/qwen4-cuda130-ubuntu2404:pinned (docker.io/nvidia/cuda:13.0.2-devel-ubuntu24.04, nvcc 13.0.88)",
+    "bandwidth_gbs": {
+      "stock_d2d": 754.7,
+      "oc_plus3000mhz_d2d": 920.3,
+      "oc_bf16_gemv": 989.9
+    },
+    "caps": {
+      "model_vram_gib": 14.0,
+      "total_gpu_mib": 16050,
+      "anon_rss_gib": 24.5,
+      "cgroup_swap_mib": 64
+    }
+  },
+  "engines": {
+    "track_b_llama_cpp": {
+      "upstream_repo": "ggml-org/llama.cpp",
+      "upstream_base_sha": "42db93ea2bf0b25015d3daa2013a007dd565610b",
+      "branch": "custom-rtx5070ti-qwen4",
+      "head_sha": "4b57c87f357827519dc239b2442300acff87a794",
+      "patches": "patches/llama.cpp/0001..0014",
+      "cuda_arch": "120a"
+    },
+    "track_c_basalt": {
+      "upstream_repo": "jesdga95/basalt",
+      "pinned_sha": "07664a9a18107ba4938b1ceb0098806622f50642",
+      "version": "v0.7.2-174",
+      "build_flags": "-DBASALT_MODELS=qwen4exp -G Ninja -DCMAKE_BUILD_TYPE=Release",
+      "helper_script": "patches/basalt/quantize_bf16_kv_proj.py"
+    }
+  },
+  "weights": {
+    "tanarchy_gsq_rco_gguf": {
+      "repo": "tanarchy/Qwen4-35B-A3B-Uncensored-GSQ-RCO-GGUF",
+      "revision": "26df5ebf9e55cadc171426085f9344b3d7e6939d",
+      "tiers": ["IQ2_S", "Q2_K_XL", "IQ3_XXS"]
+    },
+    "ngram_iq4_nl_ple": {
+      "repo": "alesha-pro/Qwen4-35B-A3B-GSQ-RCO-Uncensored-GGUF",
+      "revision": "59f77ab10d7e4ff89294806b0c9d2ca3ab705487",
+      "file": "models/gguf/ngram/Qwen4-35B-A3B-ngram-IQ4_NL.gguf"
+    },
+    "incoai_dflash2_gguf": {
+      "repo": "foobarbif/incoai-Qwen4-35B-A3B-DFlash2-GGUF",
+      "revision": "7e270957d5d36ccf73e4fce9814a2575bc881e23",
+      "file": "models/dflash2/incoai-dflash2-Qwen4-35B-A3B-Q4_K_M.gguf"
+    },
+    "incoai_dflash2_hf": {
+      "repo": "incoai/Qwen4-35B-A3B-DFlash2",
+      "revision": "c5a9152602aa9af9165e518f1df3aa09688217fe",
+      "dir": "models/dflash2/incoai-hf"
+    },
+    "sc117_nvfp4_basalt": {
+      "repo": "SC117/Qwen4-35B-A3B-abliterated-Basalt",
+      "revision": "7128ed3fd8ca1e1de5fda770f5a7eaeadaf0f41c",
+      "file": "models/basalt/Qwen4-35B-A3B-abliterated-NVFP4.basalt"
+    },
+    "tanarchy_iq3_xxs_basalt_custom": {
+      "built_from": ["tanarchy IQ3_XXS @ 26df5ebf", "alesha-pro ngram-IQ4_NL @ 59f77ab1", "incoai DFlash2 @ c5a91526", "SC117 aux @ 7128ed3f"],
+      "file": "models/basalt/Qwen4-35B-A3B-Uncensored-GSQ-RCO-IQ3_XXS.basalt",
+      "size_gib": 28.16
+    }
+  },
+  "modes": {
+    "fast": {
+      "engine": "basalt",
+      "track": "C2",
+      "role": "Primary quality, multilingual (0 Hanzi leak), & speed default",
+      "context": 65536,
+      "launch_cmd": "qwen4-serve --mode fast",
+      "benchmark_oc": {"decode_off_tps": 293.81, "decode_on_tps": 267.09, "pp4k_tps": 7425, "pp32k_tps": 8701, "vram_gib": 13.29},
+      "quality_gate": {"verdict": "7/7 PASS", "log": "logs/gate_c2_tanarchy_iq3xxs_64k.json", "cgroup_swap_mib": 0}
+    },
+    "long": {
+      "engine": "basalt",
+      "track": "C2",
+      "role": "256K long-context champion (100% GPU-resident GSQ-RCO IQ3_XXS)",
+      "context": 262144,
+      "launch_cmd": "qwen4-serve --mode long",
+      "benchmark_oc": {"decode_off_tps": 293.62, "decode_105k_tps": 267.90, "pp105k_tps": 9033.1, "vram_gib": 13.29},
+      "quality_gate": {"verdict": "7/7 PASS", "needles_100pct": "3/3 @ 246,449 tok (27.32s)", "log": "logs/gate_c2_tanarchy_iq3xxs_256k.json", "cgroup_swap_mib": 0}
+    },
+    "turbo": {
+      "engine": "basalt",
+      "track": "C1",
+      "role": "Max English decode & NVFP4 prefill speed (caveat: lacks LPFchan v3.2; prior ja Hanzi slip observed)",
+      "context": 65536,
+      "launch_cmd": "qwen4-serve --mode turbo",
+      "benchmark_oc": {"decode_off_tps": 357.19, "decode_on_tps": 321.60, "pp4k_tps": 7807, "pp32k_tps": 13252, "vram_gib": 13.28},
+      "quality_gate": {"verdict": "7/7 PASS (with ja Hanzi caveat)", "log": "logs/gate_c1_sc117_mtp_64k_final.json", "cgroup_swap_mib": 0}
+    },
+    "llama-fast": {
+      "engine": "llama",
+      "track": "B",
+      "role": "Fast-boot (~2.6s) custom llama.cpp Q2_K_XL + MTP k=2 + 1bProxy128",
+      "context": 65536,
+      "launch_cmd": "qwen4-serve --mode llama-fast",
+      "benchmark_oc": {"decode_off_tps": 279.9, "decode_on_tps": 244.8, "pp32k_tps": 5827, "vram_gib": 13.64},
+      "quality_gate": {"verdict": "7/7 PASS", "log": "logs/gate_b_q2kxl_mtp_64k_final.json", "cgroup_swap_mib": 0}
+    },
+    "llama-dflash": {
+      "engine": "llama",
+      "track": "B",
+      "role": "Custom llama.cpp Q2_K_XL + Inco AI DFlash2 n=5 + 1bProxy128 (64K/128K code peak 390 tok/s)",
+      "context": 65536,
+      "launch_cmd": "qwen4-serve --mode llama-dflash",
+      "benchmark_oc": {"decode_off_tps": 271.3, "decode_on_tps": 224.9, "pp32k_tps": 6897, "vram_gib": 13.38},
+      "quality_gate": {"verdict": "PASS (64K needles 3/3)", "log": "logs/gate_b_q2kxl_64k.json", "cgroup_swap_mib": 0}
+    },
+    "desktop-safe": {
+      "engine": "llama",
+      "track": "B",
+      "role": "Heavy-desktop safe (12.4-12.7 GiB VRAM) IQ2_S + MTP k=2 + LLAMA_KV_MMAP_DIR (64K/256K)",
+      "context": 65536,
+      "launch_cmd": "qwen4-serve --mode desktop-safe",
+      "benchmark_oc": {"decode_off_tps": 262.8, "decode_on_tps": 229.4, "pp32k_tps": 4866, "vram_gib": 12.38},
+      "quality_gate": {"verdict": "7/7 PASS", "log": "logs/gate_b_iq2s_mtp_64k_final.json", "cgroup_swap_mib": 0}
+    },
+    "ultra-512k": {
+      "engine": "llama",
+      "track": "B",
+      "role": "512K host-mmap QSA KV (PR #34174 LLAMA_KV_MMAP_DIR) under 14.0 GiB VRAM",
+      "context": 524288,
+      "launch_cmd": "qwen4-serve --mode ultra-512k",
+      "benchmark_oc": {"decode_105k_tps": 125.4, "pp105k_tps": 3023, "vram_gib": 13.72},
+      "quality_gate": {"verdict": "3/3 needles @ 105,107 tok (Stage 04 028)", "log": "stages/04_benchmark/output/PLAN.md", "cgroup_swap_mib": 6}
+    }
+  }
+}

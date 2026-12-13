@@ -1,0 +1,5 @@
+repo: https://github.com/jesdga95/basalt.git
+ref: v0.7.2-174-g07664a9a1 (main post-v0.7.2)
+commit: 07664a9a18107ba4938b1ceb0098806622f50642
+base_tag: v0.7.2 (c696074aa19b348df8efcdf2ce5da31f3a61293e)
+notes: Includes post-v0.7.2 qwen4exp optimizations and fixes (--health-loading 503, 16-bit tensor-core tiles for NVFP4 decode experts on partial-resident 16 GB cards, PDL chaining in dm windows, NVFP4 tensor-core verify/batch attention, wide-window Q8_0 dense MMA, streamed q4_0/nvfp4 KV fused prelude, batched DFlash2 CUDA graph capture, tight-VRAM graph reserve, STQ-Trellis v8 support, and serve read-race fixes).

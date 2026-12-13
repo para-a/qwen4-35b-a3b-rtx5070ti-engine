@@ -3,3 +3,4 @@
 
 - [provision-container](provision-container.md) - Build and verify the frozen CUDA 13.0.2 qwen4-engine Distrobox, Btrfs NOCOW models/, and HF auth (verified)
 - [run-quality-gate](run-quality-gate.md) - Run 7/7 quality_gate.py qualification under gpu_lock.sh and drain cleanly via stop_server.sh (verified)
+- [serve-mode](serve-mode.md) - Launch, live-fit, warm up, and cleanly stop qualified Qwen4-35B-A3B serving modes via qwen4-serve / qwen4-stop (verified)

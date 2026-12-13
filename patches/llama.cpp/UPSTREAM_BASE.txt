@@ -1,0 +1,20 @@
+repo: https://github.com/ggml-org/llama.cpp
+base_commit: 42db93ea2bf0b25015d3daa2013a007dd565610b
+branch: custom-rtx5070ti-qwen4
+prs_already_in_base:
+  - PR #33007 (d521ac526): qwen4exp QSA kv_rows row lists (incl. deterministic pick-order fix)
+  - PR #34164 (d820375bd): direct PLE conv (ggml_conv_2d_dw_direct)
+prs_cherry_picked:
+  - PR #34202 (bfc89072a): share draft and target compute buffers
+  - PR #33879 (5a3e86204): per-draft DFlash layer-input source selector
+  - PR #34207 (e21d61d3f): fused hc_pre weights inside hc_pre kernel
+  - PR #34174 (1e2b0649f): LLAMA_KV_MMAP_DIR host-mmap QSA K/V cache (+ empty-env fix)
+blackwell_sm120_patches:
+  - 0007: mmq-few half-LUT LDG.E.64 + warp shuffle IQ2/IQ3_XXS decoders & RTX 5070 Ti thresholds
+  - 0008: mmq-few Q2_K INT8 MMA decoder & L2::256B cp.async prefetch
+  - 0009: dflash2 skip unused anchor row before lm_head & selector top-k
+  - 0010: GGML_CUDA_FA_VEC_QUANT_MAX_Q knob
+  - 0011: fattn-mma-f16 native in-place Q4_0 KV Tensor-Core MMA (DKQ=256, DV=256)
+  - 0012: 1-bit full-vocab INT8 Tensor Core draft head proxy (Qwen4 MTP, Qwen3.5 MTP, DFlash2)
+  - 0013: treat empty LLAMA_KV_MMAP_DIR as unset
+  - 0014: test-backend-ops coverage for mmq-few Q2_K and IQ2/IQ3_XXS (MUL_MAT + MUL_MAT_ID)

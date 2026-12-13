@@ -20,7 +20,7 @@ CachyOS runs `vm.swappiness=150` with `30.9 GiB` `/dev/zram0`, while Qwen4 Track
 ## Shape
 
 - `scripts/mem_probe.sh:36-217`: enforces compute-app VRAM (`llama-server|basalt|strata|python|tabby|exllama`, `<= 14,336 MiB`), total GPU (`<= 16,050 MiB`), anon RSS (`<= 25,088 MiB`, excluding `file`/`RssFile`), and container cgroup v2 `memory.swap.current <= 64 MiB` (plus optional `host_swap_delta_mib <= 64 MiB` when `logs/.swap_baseline_mib` or `HOST_SWAP_BASE_MIB` is set; reports `host_swap_used_mib` without false-tripping on static idle zram0).
-- `scripts/gpu_lock.sh:40-49`: exclusive `flock` over `logs/gpu.lock` serializing all single-GPU jobs.
+- `scripts/gpu_lock.sh:39-44`: exclusive `flock -o` (`--close`) over `logs/gpu.lock` serializing single-GPU jobs without leaking the lock FD to spawned daemons (`conmon`).
 - `scripts/stop_server.sh:10-96`: graceful `SIGTERM` drain by PID files (`logs/{inner,server,llama,basalt}.pid`) and scoped `qwen4-engine` GPU PID fallback; never uses `pkill -f`.
 - `scripts/power_guard.sh:38-68`: locks `performance` (refusing battery), restores saved profile (`balanced`).
 - `scripts/gpu_microbench.py:33-122`: measures GDDR7 D2D, BF16 GEMV, FP16/BF16 GEMM, PCIe5 H2D/D2H, and NOCOW NVMe speeds.

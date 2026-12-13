@@ -1,0 +1,9 @@
+{
+  "_verifier_meta": {
+    "name": "B_Q2KXL_DFLASH_128K",
+    "engine": "llama",
+    "needle_tokens": 131072,
+    "exception": "RuntimeError('llama-server health timeout')"
+  },
+  "error": "RuntimeError('llama-server health timeout')"
+}

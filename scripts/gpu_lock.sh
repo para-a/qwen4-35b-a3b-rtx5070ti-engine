@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Serialized single-GPU execution lock for /home/para/qwen4-engine.
-# Guarantees only one GPU job (unit test, microbench, benchmark run, or quality gate)
-# uses the RTX 5070 Ti at a time.
+# Uses `flock -o` (--close) so spawned daemons (e.g. rootless Podman `conmon`)
+# never inherit the lock file descriptor and stall subsequent GPU jobs.
 # Usage:
 #   scripts/gpu_lock.sh [--timeout SECONDS] [--] <command> [args...]
 set -euo pipefail
@@ -36,16 +36,8 @@ if [ $# -eq 0 ]; then
 fi
 
 mkdir -p "$(dirname "$LOCK_FILE")"
-exec 9>"$LOCK_FILE"
 if [ -n "$TIMEOUT" ]; then
-  if ! flock -w "$TIMEOUT" 9; then
-    echo "ERROR: timed out after ${TIMEOUT}s waiting for GPU lock ($LOCK_FILE)" >&2
-    exit 75
-  fi
+  exec flock -o -E 75 -w "$TIMEOUT" "$LOCK_FILE" "$@"
 else
-  flock 9
+  exec flock -o "$LOCK_FILE" "$@"
 fi
-
-rc=0
-"$@" || rc=$?
-exit "$rc"

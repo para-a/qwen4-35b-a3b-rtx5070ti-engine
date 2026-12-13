@@ -1,0 +1,75 @@
+{
+  "name": "007-llama-q2kxl-mtp-k3-proxy256",
+  "base_url": "http://127.0.0.1:8000",
+  "model": "qwen4-35b-a3b",
+  "launch": [
+    "env",
+    "LLAMA_DRAFT_HEAD_PROXY=256",
+    "bash",
+    "/home/para/qwen4-engine/scripts/launch_llama.sh",
+    "-m",
+    "/home/para/qwen4-engine/models/gguf/Qwen4-35B-A3B-Uncensored-GSQ-RCO-Q2_K_XL-00001-of-00002.gguf",
+    "-a",
+    "qwen4-35b-a3b",
+    "--load-mode",
+    "mmap",
+    "--lazy-mode",
+    "on",
+    "-ngl",
+    "99",
+    "-fit",
+    "off",
+    "-ot",
+    "per_layer_token_embd=CPU,token_embd\\.weight=CPU",
+    "-c",
+    "65536",
+    "-ub",
+    "256",
+    "-np",
+    "1",
+    "-fa",
+    "on",
+    "-ctk",
+    "q4_0",
+    "-ctv",
+    "q4_0",
+    "--cache-ram",
+    "0",
+    "--no-warmup",
+    "--spec-type",
+    "draft-mtp",
+    "--spec-draft-n-max",
+    "3",
+    "-ctkd",
+    "q4_0",
+    "-ctvd",
+    "q4_0"
+  ],
+  "stop": [
+    "bash",
+    "/home/para/qwen4-engine/scripts/stop_server.sh"
+  ],
+  "health_timeout_s": 180,
+  "concurrency": 1,
+  "prefill_lengths": [
+    4096,
+    32768
+  ],
+  "extra_body": {
+    "chat_template_kwargs": {
+      "reasoning_effort": "off",
+      "enable_thinking": false
+    }
+  },
+  "temperature": 0.6,
+  "memory": {
+    "cap_gib": 14.0,
+    "probe": [
+      "bash",
+      "/home/para/qwen4-engine/scripts/mem_probe.sh",
+      "qwen4-engine"
+    ],
+    "interval_s": 2
+  },
+  "require_ac": true
+}

@@ -1,0 +1,321 @@
+#!/usr/bin/env bash
+# qwen4-serve — Self-contained, paru-Syu-immune local inference launcher for
+# abliterated Qwen4-35B-A3B on RTX 5070 Ti (sm_120, 16 GB).
+# Runs inside the frozen `qwen4-engine` Distrobox (Ubuntu 24.04 + CUDA 13.0.2) across:
+#   - Track C: Native Blackwell sm_120 Basalt v0.7.2-174 (C2 tanarchy IQ3_XXS + incoai DFlash2; C1 SC117 NVFP4)
+#   - Track B: Custom Blackwell sm_120 llama.cpp (14 patches incl. Q4_0 KV MMA, 1-bit Head Proxy, LLAMA_KV_MMAP_DIR)
+#
+# Usage:
+#   qwen4-serve [--mode fast|long|turbo|llama-fast|llama-dflash|desktop-safe|ultra-512k]
+#               [--ctx N] [--cache-ram N] [--host 127.0.0.1] [--port 8000] [--no-autofit] [--status]
+set -euo pipefail
+
+ROOT="/home/para/qwen4-engine"
+SIBLING_STOP="/home/para/llm-engine/scripts/stop_server.sh"
+MODE="fast"
+HOST="127.0.0.1"
+PORT="8000"
+CTX_OVERRIDE=""
+CACHE_RAM="4096"
+AUTOFIT=1
+
+usage() {
+  cat <<'EOF'
+Usage: qwen4-serve [OPTIONS]
+
+Qualified Modes (all verified <= 14.0 GiB VRAM, 0 MiB cgroup swap, 7/7 quality+needle gates PASS):
+  --mode fast         (default, Track C2)  64K ctx | Basalt tanarchy IQ3_XXS + incoai DFlash2 | 293.8 OFF / 267.1 ON | 8,701 pp32k | 13.3-13.6 GiB | 6/6 Hanzi-clean
+  --mode long         (Track C2)          256K ctx | Basalt tanarchy IQ3_XXS + incoai DFlash2 | 293.6 short / 267.9 @ 105K | 9,033 pp | 13.3-13.6 GiB | 3/3 @ 246K
+  --mode turbo        (Track C1*)          64K ctx | Basalt SC117 NVFP4 + MTP                 | 357.2 OFF / 321.6 ON | 13,252-13,824 pp32k | 13.3-13.6 GiB (*ja Hanzi caveat)
+  --mode llama-fast   (Track B)            64K ctx | llama.cpp Q2_K_XL + MTP k=2 + 1bProxy128 | 279.9 OFF / 244.8 ON | 5,827 pp32k | 13.6-14.0 GiB | ~2.6s boot
+  --mode llama-dflash (Track B)        64K/128K ctx| llama.cpp Q2_K_XL + incoai DFlash2 n=5   | 271.3 OFF (390 Py) / 224.9 ON | 6,897 pp32k | 13.4-13.9 GiB
+  --mode desktop-safe (Track B)        64K/256K ctx| llama.cpp IQ2_S + MTP k=2 + KV-mmap      | 262.8 OFF / 229.4 ON | 4,866 pp32k | 12.4-12.7 GiB (heavy-desktop safe)
+  --mode ultra-512k   (Track B)           512K ctx | llama.cpp Q2_K_XL + LLAMA_KV_MMAP_DIR    | 125.4 @ 105K | 3,023 pp | 13.7 GiB | 3/3 needles @ 105K
+
+Options:
+  --ctx N         Override context window size (e.g. 131072 for llama-dflash, 262144 for desktop-safe)
+  --cache-ram N   Track B DDR5 prefix-cache RAM budget in MiB (default: 4096, 0 to disable)
+  --host ADDR     Bind address (default: 127.0.0.1)
+  --port PORT     Listen port (default: 8000)
+  --no-autofit    Disable automatic fallback to desktop-safe when live free GPU VRAM is tight
+  --status        Show running server health, loaded model, GPU VRAM, and memory probe status
+  -h, --help      Show this help
+
+Notes:
+  - Live-probes free GPU VRAM with ~800 MiB desktop cushion and stops any sibling `qwen-serve` first.
+  - Drops stale clean page cache (`POSIX_FADV_DONTNEED`) on idle weight files when switching tiers.
+  - Track C1 (`--mode turbo`) lacks LPFchan v3.2 and showed a `ja` Simplified-Hanzi slip (`发生时`); use `--mode fast` or `--mode long` for multilingual & default serving.
+  - Use `qwen4-stop` to drain the server cleanly and restore `balanced` host power mode.
+EOF
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --mode)       MODE="${2:?}"; shift 2 ;;
+    --ctx)        CTX_OVERRIDE="${2:?}"; shift 2 ;;
+    --cache-ram)  CACHE_RAM="${2:?}"; shift 2 ;;
+    --host)       HOST="${2:?}"; shift 2 ;;
+    --port)       PORT="${2:?}"; shift 2 ;;
+    --no-autofit) AUTOFIT=0; shift ;;
+    --status)
+      if curl -fsS "http://${HOST}:${PORT}/v1/models" >/dev/null 2>&1; then
+        echo "Server READY -> Web UI: http://${HOST}:${PORT}/ | OpenAI API: http://${HOST}:${PORT}/v1"
+        curl -fsS "http://${HOST}:${PORT}/v1/models" | head -c 500 && echo ""
+      else
+        echo "Server not responding on http://${HOST}:${PORT}"
+      fi
+      bash "$ROOT/scripts/mem_probe.sh" qwen4-engine --verbose || true
+      nvidia-smi --query-gpu=name,temperature.gpu,power.draw,memory.used,memory.free --format=csv
+      nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv
+      exit 0
+      ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "Unknown option: $1" >&2; usage >&2; exit 1 ;;
+  esac
+done
+
+# Mutual stop-hook: drain any running sibling qwen-serve (read-only call) and any qwen4-engine server
+if [ -x "$SIBLING_STOP" ]; then
+  "$SIBLING_STOP" >/dev/null 2>&1 || true
+fi
+"$ROOT/scripts/stop_server.sh" >/dev/null 2>&1 || true
+
+free_mib=$(nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits 2>/dev/null | head -n1 | tr -dc '0-9' || true)
+free_mib="${free_mib:-14500}"
+
+# Live VRAM auto-tiering (~800 MiB desktop cushion above model VRAM)
+ORIG_MODE="$MODE"
+if [ "$AUTOFIT" -eq 1 ]; then
+  case "$MODE" in
+    fast|long|turbo)
+      if [ "$free_mib" -lt 13400 ]; then
+        echo "WARN: free GPU VRAM is ${free_mib} MiB (< 13,400 MiB cushion for $MODE); auto-falling back to --mode desktop-safe (IQ2_S, ~12.4 GiB)." >&2
+        MODE="desktop-safe"
+      fi
+      ;;
+    llama-fast)
+      if [ "$free_mib" -lt 13800 ]; then
+        echo "WARN: free GPU VRAM is ${free_mib} MiB (< 13,800 MiB cushion for llama-fast); auto-falling back to --mode desktop-safe (IQ2_S, ~12.4 GiB)." >&2
+        MODE="desktop-safe"
+      fi
+      ;;
+    llama-dflash)
+      if [ "$free_mib" -lt 13600 ]; then
+        echo "WARN: free GPU VRAM is ${free_mib} MiB (< 13,600 MiB cushion for llama-dflash); auto-falling back to --mode desktop-safe (IQ2_S, ~12.4 GiB)." >&2
+        MODE="desktop-safe"
+      fi
+      ;;
+  esac
+fi
+
+ENGINE="basalt"
+ACTIVE_MODEL=""
+CTX=""
+KV_MMAP_DIR=""
+HEAD_PROXY="0"
+FA_VEC_MAX_Q="2"
+BASALT_ARGS=()
+LLAMA_ARGS=()
+
+C2_BASALT="$ROOT/models/basalt/Qwen4-35B-A3B-Uncensored-GSQ-RCO-IQ3_XXS.basalt"
+C1_BASALT="$ROOT/models/basalt/Qwen4-35B-A3B-abliterated-NVFP4.basalt"
+GGUF_Q2KXL="$ROOT/models/gguf/Qwen4-35B-A3B-Uncensored-GSQ-RCO-Q2_K_XL-00001-of-00002.gguf"
+GGUF_IQ2S="$ROOT/models/gguf/Qwen4-35B-A3B-Uncensored-GSQ-RCO-IQ2_S-00001-of-00002.gguf"
+DFLASH_INCOAI="$ROOT/models/dflash2/incoai-dflash2-Qwen4-35B-A3B-Q4_K_M.gguf"
+
+case "$MODE" in
+  fast)
+    ENGINE="basalt"
+    ACTIVE_MODEL="$C2_BASALT"
+    CTX="${CTX_OVERRIDE:-65536}"
+    BASALT_ARGS=(
+      "$ACTIVE_MODEL"
+      --host "$HOST" --port "$PORT"
+      --max-context "$CTX"
+      --kv int8 --ple-io direct --resident-budget-gib 4
+    )
+    ;;
+  long)
+    ENGINE="basalt"
+    ACTIVE_MODEL="$C2_BASALT"
+    CTX="${CTX_OVERRIDE:-262144}"
+    BASALT_ARGS=(
+      "$ACTIVE_MODEL"
+      --host "$HOST" --port "$PORT"
+      --max-context "$CTX"
+      --kv int8 --kv-resident 20480 --ple-io direct --resident-budget-gib 4
+    )
+    ;;
+  turbo)
+    ENGINE="basalt"
+    ACTIVE_MODEL="$C1_BASALT"
+    CTX="${CTX_OVERRIDE:-65536}"
+    echo "NOTE: --mode turbo uses SC117 NVFP4 (max EN/prefill speed, lacks LPFchan v3.2; prior Stage 05 tests saw a ja Simplified-Hanzi slip). Use --mode fast for multilingual." >&2
+    BASALT_ARGS=(
+      "$ACTIVE_MODEL"
+      --host "$HOST" --port "$PORT"
+      --max-context "$CTX"
+      --kv int8 --ple-io direct --resident-budget-gib 8 --drafter mtp
+    )
+    ;;
+  llama-fast)
+    ENGINE="llama"
+    ACTIVE_MODEL="$GGUF_Q2KXL"
+    CTX="${CTX_OVERRIDE:-65536}"
+    HEAD_PROXY="128"
+    UB="512"
+    if [ "$free_mib" -lt 14600 ]; then
+      KV_MMAP_DIR="$ROOT/box-home/tmp/kv-mmap"
+      UB="256"
+    fi
+    LLAMA_ARGS=(
+      -m "$ACTIVE_MODEL" -a "qwen4-35b-a3b-llama-fast"
+      --load-mode mmap --lazy-mode on -ngl 99 -fit off
+      -ot 'per_layer_token_embd=CPU,token_embd\.weight=CPU'
+      -c "$CTX" -ub "$UB" -np 1 -fa on -ctk q4_0 -ctv q4_0
+      --spec-type draft-mtp --spec-draft-n-max 2
+      --spec-draft-type-k q4_0 --spec-draft-type-v q4_0
+      --cache-ram "$CACHE_RAM"
+    )
+    ;;
+  llama-dflash)
+    ENGINE="llama"
+    ACTIVE_MODEL="$GGUF_Q2KXL"
+    CTX="${CTX_OVERRIDE:-65536}"
+    HEAD_PROXY="128"
+    UB="1024"
+    if [ "$CTX" -gt 65536 ] && [ "$free_mib" -lt 14700 ]; then
+      KV_MMAP_DIR="$ROOT/box-home/tmp/kv-mmap"
+      UB="512"
+    elif [ "$free_mib" -lt 14500 ]; then
+      KV_MMAP_DIR="$ROOT/box-home/tmp/kv-mmap"
+      UB="512"
+    fi
+    LLAMA_ARGS=(
+      -m "$ACTIVE_MODEL" -a "qwen4-35b-a3b-llama-dflash"
+      --load-mode mmap --lazy-mode on -ngl 99 -fit off
+      -ot 'per_layer_token_embd=CPU,token_embd\.weight=CPU'
+      -c "$CTX" -ub "$UB" -np 1 -fa on -ctk q4_0 -ctv q4_0
+      -md "$DFLASH_INCOAI" -ngld 99
+      --spec-type draft-dflash2 --spec-draft-n-max 5 --spec-draft-n-ubatch 32
+      --spec-draft-type-k q4_0 --spec-draft-type-v q4_0
+      --cache-ram "$CACHE_RAM"
+    )
+    ;;
+  desktop-safe)
+    ENGINE="llama"
+    ACTIVE_MODEL="$GGUF_IQ2S"
+    CTX="${CTX_OVERRIDE:-65536}"
+    HEAD_PROXY="128"
+    KV_MMAP_DIR="$ROOT/box-home/tmp/kv-mmap"
+    LLAMA_ARGS=(
+      -m "$ACTIVE_MODEL" -a "qwen4-35b-a3b-desktop-safe"
+      --load-mode mmap --lazy-mode on -ngl 99 -fit off
+      -ot 'per_layer_token_embd=CPU,token_embd\.weight=CPU'
+      -c "$CTX" -ub 512 -np 1 -fa on -ctk q4_0 -ctv q4_0
+      --spec-type draft-mtp --spec-draft-n-max 2
+      --spec-draft-type-k q4_0 --spec-draft-type-v q4_0
+      --cache-ram "$CACHE_RAM"
+    )
+    ;;
+  ultra-512k)
+    ENGINE="llama"
+    if [ "$AUTOFIT" -eq 1 ] && [ "$free_mib" -lt 13900 ]; then
+      ACTIVE_MODEL="$GGUF_IQ2S"
+      echo "WARN: free GPU VRAM is ${free_mib} MiB (< 13,900 MiB); serving ultra-512k with IQ2_S backbone (~12.6 GiB)." >&2
+    else
+      ACTIVE_MODEL="$GGUF_Q2KXL"
+    fi
+    CTX="${CTX_OVERRIDE:-524288}"
+    KV_MMAP_DIR="$ROOT/box-home/tmp/kv-mmap"
+    LLAMA_ARGS=(
+      -m "$ACTIVE_MODEL" -a "qwen4-35b-a3b-ultra-512k"
+      --load-mode mmap --lazy-mode on -ngl 99 -fit off
+      -ot 'per_layer_token_embd=CPU,token_embd\.weight=CPU'
+      -c "$CTX" -ub 256 -np 1 -fa on -ctk q4_0 -ctv q4_0
+      --spec-type none
+      --cache-ram "$CACHE_RAM"
+    )
+    ;;
+  *)
+    echo "Unknown mode: $MODE (expected: fast, long, turbo, llama-fast, llama-dflash, desktop-safe, ultra-512k)" >&2
+    exit 1
+    ;;
+esac
+
+if [ ! -f "$ACTIVE_MODEL" ]; then
+  echo "ERROR: Required model file missing: $ACTIVE_MODEL" >&2
+  exit 1
+fi
+
+# Drop stale clean page cache on idle model files so CachyOS vm.swappiness=150 never swaps live RAM
+python3 - "$ROOT/models" "$ACTIVE_MODEL" <<'PY' >/dev/null 2>&1 || true
+import glob, os, sys
+models_dir, active = sys.argv[1], os.path.realpath(sys.argv[2])
+for pat in ("gguf/**/*.gguf", "basalt/*.basalt", "dflash2/*.gguf"):
+    for p in glob.glob(os.path.join(models_dir, pat), recursive=True):
+        if os.path.isfile(p) and not os.path.islink(p) and os.path.realpath(p) != active:
+            try:
+                fd = os.open(p, os.O_RDONLY)
+                try:
+                    os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
+                finally:
+                    os.close(fd)
+            except OSError:
+                pass
+PY
+
+echo ">>> Starting Qwen4-35B-A3B [engine=$ENGINE, mode=$MODE (requested=$ORIG_MODE), ctx=$CTX, free_vram=${free_mib} MiB] on http://${HOST}:${PORT}"
+
+if [ "$ENGINE" = "basalt" ]; then
+  LOG_FILE="$ROOT/logs/basalt-server.log"
+  BASALT_HOST="$HOST" BASALT_PORT="$PORT" BASALT_LOG_FILE="$LOG_FILE" BASALT_WAIT_READY=1 BASALT_READY_TIMEOUT=180 \
+    bash "$ROOT/scripts/launch_basalt.sh" "${BASALT_ARGS[@]}"
+else
+  LOG_FILE="$ROOT/logs/llama-server.log"
+  if [ -n "$KV_MMAP_DIR" ]; then
+    rm -rf "$KV_MMAP_DIR"
+    mkdir -p "$KV_MMAP_DIR"
+  fi
+  LLAMA_HOST_ARGS=()
+  if [ "$HOST" != "127.0.0.1" ]; then
+    LLAMA_HOST_ARGS=(--host "$HOST")
+  fi
+  LLAMA_PORT="$PORT" LLAMA_LOG_FILE="$LOG_FILE" \
+  GGML_CUDA_FA_VEC_QUANT_MAX_Q="$FA_VEC_MAX_Q" \
+  LLAMA_DRAFT_HEAD_PROXY="$HEAD_PROXY" \
+  LLAMA_KV_MMAP_DIR="$KV_MMAP_DIR" \
+    bash "$ROOT/scripts/launch_llama.sh" "${LLAMA_HOST_ARGS[@]}" "${LLAMA_ARGS[@]}"
+fi
+
+# Wait for /v1/models and run an eager 1-token warmup before declaring READY
+for i in $(seq 1 120); do
+  if curl -fsS "http://${HOST}:${PORT}/v1/models" 2>/dev/null | grep -q '"id"'; then
+    model_id=$(curl -fsS "http://${HOST}:${PORT}/v1/models" 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); print((d.get("data") or d.get("models") or [{}])[0].get("id",""))' 2>/dev/null || true)
+    if [ "$ENGINE" = "basalt" ]; then
+      warmup_payload="{\"model\":\"${model_id}\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"max_tokens\":1,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    else
+      warmup_payload="{\"model\":\"${model_id}\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"max_tokens\":1,\"temperature\":0,\"chat_template_kwargs\":{\"reasoning_effort\":\"off\",\"enable_thinking\":false}}"
+    fi
+    if ! curl -fsS "http://${HOST}:${PORT}/v1/chat/completions" \
+      -H "Content-Type: application/json" \
+      -d "$warmup_payload" >/dev/null 2>&1; then
+      echo "ERROR: Server loaded but failed 1-token CUDA warmup. Tail of $LOG_FILE:" >&2
+      tail -n 25 "$LOG_FILE" >&2 || true
+      "$ROOT/scripts/stop_server.sh" >/dev/null 2>&1 || true
+      exit 1
+    fi
+    free_now=$(nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits 2>/dev/null | head -n1 | tr -dc '0-9')
+    app_mib=$(nvidia-smi --query-compute-apps=process_name,used_memory --format=csv,noheader,nounits 2>/dev/null | awk -F',' 'tolower($1) ~ /(llama-server|basalt|strata|python|tabby|exllama)/ {gsub(/[^0-9]/,"",$2); if($2!="") s+=$2} END{print s+0}')
+    echo "READY in ${i}s (engine=$ENGINE, mode=$MODE, ctx=$CTX) | Model VRAM: ${app_mib} MiB | Free GPU: ${free_now} MiB"
+    echo "  Web UI:     http://${HOST}:${PORT}/"
+    echo "  OpenAI API: http://${HOST}:${PORT}/v1"
+    exit 0
+  fi
+  sleep 1
+done
+
+echo "ERROR: Server did not become healthy within 120s. Tail of $LOG_FILE:" >&2
+tail -n 30 "$LOG_FILE" >&2 || true
+"$ROOT/scripts/stop_server.sh" >/dev/null 2>&1 || true
+exit 1

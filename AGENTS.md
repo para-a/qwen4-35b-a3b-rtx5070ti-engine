@@ -22,6 +22,7 @@ Recipe: **Pipeline + System Map** (6 gated stages in `stages/` + code/config edi
 | Starting or continuing an optimization stage | [CONTEXT.md](CONTEXT.md) | the current stage's `## Check` |
 | Changing code, kernels, configs, or launchers | [map/AGENTS.md](map/AGENTS.md) | [map/effects/CONTEXT.md](map/effects/CONTEXT.md) |
 | Checking hardware ceilings, caps, or dead ends | [_shared/CONTEXT.md](_shared/CONTEXT.md) | the specific rule file you need |
+| Running or switching the live local server | [bin/qwen4-serve](bin/qwen4-serve) or [README.md](README.md) | `qwen4-serve --status` |
 | Checking current workspace status | scan `stages/*/output/` and `stages/*/output/check.md` | report disk verdicts |
 
 ## Deliberate invariant exception
