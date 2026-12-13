@@ -8,7 +8,7 @@ One job: let an editor answer "what owns X" and "what moves if I change X" in `<
 |---|---|
 | `live` | Active production and harness path (`container/`, `scripts/`, `_shared/`, `stages/`, and Stage 03–06 outputs once verified) |
 | `leftover` | Historical or superseded experiment configs retained for repro, not on the active serving path |
-| `ghost` | Planned but not yet wired (stub cards for Stage 03 engines and Stage 06 champion registry; never implement against stubs as if wired) |
+| `ghost` | Planned but not yet wired (e.g., deferred Phase 2 Track A `ExLlamaV3` / Colab quantizer; never implement against unbuilt targets as if wired) |
 
 ## Walking protocol
 1. Start at [AGENTS.md](AGENTS.md) for name collisions.

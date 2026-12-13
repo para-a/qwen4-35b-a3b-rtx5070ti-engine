@@ -1,6 +1,6 @@
 # Stage 04 Benchmark Plan & Experiment Ledger (`llama.cpp` Track B + `Basalt` Track C)
 
-Single home for all Stage 04 A/B hill-climb runs, verdicts, and reasoning (raw JSON rows in [ledger.jsonl](file:///home/para/qwen4-engine/stages/04_benchmark/output/ledger.jsonl); theoretical ceilings in [hardware-ceilings.md](file:///home/para/qwen4-engine/_shared/hardware-ceilings.md)).
+Single home for all Stage 04 A/B hill-climb runs, verdicts, and reasoning (raw JSON rows in [ledger.jsonl](ledger.jsonl); theoretical ceilings in [hardware-ceilings.md](../../../_shared/hardware-ceilings.md)).
 
 ## Environment & Measurement Conditions
 - **Host / GPU:** Ryzen 7 9850X3D (`30.89 GiB` DDR5), RTX 5070 Ti (`sm_120`, 70 SMs, `16,303 MiB` GDDR7).

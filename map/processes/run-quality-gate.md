@@ -3,7 +3,7 @@ type: process
 status: verified
 consumes: [../objects/configs/quality-gates.md, ../objects/runtime/harness-scripts.md]
 produces: [../objects/configs/quality-gates.md]
-description: Run 7/7 quality_gate.py qualification under gpu_lock.sh and drain cleanly via stop_server.sh
+description: Run 7/7 quality_gate.py qualification (64K to 1M needles) under gpu_lock.sh and drain cleanly via stop_server.sh
 ---
 
 # run-quality-gate
@@ -12,17 +12,17 @@ Executes the 7/7 quality suite against a live Track B (`llama`) or Track C (`bas
 
 ## Input -> Movement -> Output
 
-Running server + `--engine llama|basalt` + `--needle-tokens <CTX>` -> `scripts/quality_gate.py` -> `logs/gate_<tag>.json` + `stages/05_quality-gate/output/check.md`.
+Running server + `--engine llama|basalt` + `--needle-tokens <CTX>` -> `scripts/quality_gate.py` -> `logs/gate_<tag>.json` + `stages/05_quality-gate/output/quality-report.md` & `check.md`.
 
 ## Why this shape
 
-Serializes GPU usage via `scripts/gpu_lock.sh`, prevents thinking-dialect mismatches between `llama.cpp` and `Basalt`, and guarantees clean PID-file drain via `scripts/stop_server.sh`.
+Serializes GPU usage via `scripts/gpu_lock.sh`, prevents thinking-dialect mismatches between `llama.cpp` and `Basalt`, verifies `3/3` needle retrieval at 50% and 94% context (up to `1,048,576` tokens), and guarantees clean PID-file drain via `scripts/stop_server.sh`.
 
 ## Steps
 
-1. Acquire lock via `scripts/gpu_lock.sh` (`scripts/gpu_lock.sh:40-49`).
-2. Run `python3 scripts/quality_gate.py --engine <llama|basalt> --base-url http://127.0.0.1:8000 --model <MODEL> --needle-tokens <CTX> > logs/gate_<tag>.json` (`scripts/quality_gate.py:179-379`).
-3. Drain server with `bash scripts/stop_server.sh` and confirm `powerprofilesctl get == balanced` (`scripts/stop_server.sh:64-108`, `scripts/power_guard.sh:50-61`).
+1. Acquire lock via `scripts/gpu_lock.sh` (`scripts/gpu_lock.sh:39-43`) and lock `performance` via `scripts/power_guard.sh start`.
+2. Run `python3 scripts/quality_gate.py --engine <llama|basalt> --base-url http://127.0.0.1:8000 --model <MODEL> --needle-tokens <CTX> > logs/gate_<tag>.json` (`scripts/quality_gate.py:218-445`).
+3. Drain server with `bash scripts/stop_server.sh` and restore `powerprofilesctl get == balanced` (`scripts/stop_server.sh:1-108`, `scripts/power_guard.sh:1-76`).
 
 ## If you change this
 

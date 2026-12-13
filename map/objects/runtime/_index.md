@@ -2,4 +2,4 @@
 # Runtime
 
 - [container-box](container-box.md) - Frozen paru-Syu-immune Ubuntu 24.04 + CUDA 13.0.2 Distrobox, Btrfs NOCOW models/, and gitignored HF auth (verified)
-- [harness-scripts](harness-scripts.md) - Single-GPU flock, anon-vs-mmap + swap memory watchdog, power guard, graceful PID drain, and GPU microbench (verified)
+- [harness-scripts](harness-scripts.md) - Single-GPU flock -o lock, anon-vs-mmap + swap watchdog, power guard, graceful PID drain, and GPU microbench (verified)

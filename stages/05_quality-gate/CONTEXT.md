@@ -15,10 +15,10 @@ Do NOT load: `_shared/hardware-ceilings.md`, `_shared/rejected-levers.md`, `patc
 1. Confirm `../04_benchmark/output/check.md` starts with `pass` and list each champion candidate (`llama` / `basalt`) and its advertised context depth.
 2. Under `scripts/gpu_lock.sh`, launch each candidate server and wait for `http://127.0.0.1:8000/v1/models`.
 3. Run `python3 scripts/quality_gate.py --engine <llama|basalt> --base-url http://127.0.0.1:8000 --model <MODEL> --needle-tokens <CTX> > logs/gate_<tag>.json`.
-4. Stop the server (`bash scripts/stop_server.sh`), verify `powerprofilesctl get == balanced`, and record pass/fail verdicts (and any fallback trigger to `SC117`/`alesha-pro`/custom `.basalt` pack) in `output/gate-summary.md`.
+4. Stop the server (`bash scripts/stop_server.sh`), verify `powerprofilesctl get == balanced`, and record pass/fail verdicts (and any fallback trigger to `SC117`/`alesha-pro`/custom `.basalt` pack) in `output/quality-report.md`.
 
 ## Outputs
-- `gate-summary.md` -> `output/`
+- `quality-report.md` -> `output/`
 - `check.md` -> `output/`
 - Per-mode JSON records -> `../../logs/gate_*.json`
 
