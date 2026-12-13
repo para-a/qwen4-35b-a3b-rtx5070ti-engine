@@ -1,7 +1,7 @@
 # Stage 06 — Release Record & Qualification Summary
 
 - **Release date (UTC):** `2026-12-13`
-- **Workspace:** `/home/para/qwen4-engine` (git identity `para-a <para-a@users.noreply.github.com>`, local commit only — **nothing pushed to GitHub or Hugging Face**)
+- **Workspace:** `/home/para/qwen4-engine` (git identity `para-a <para-a@users.noreply.github.com>`, public GitHub repo `https://github.com/para-a/qwen4-35b-a3b-rtx5070ti-engine`; Hugging Face weights remain local-only)
 - **Sibling isolation:** `/home/para/llm-engine` (`git status` clean) and `~/.local/bin/qwen-{serve,stop}` confirmed 100% untouched.
 
 ## 1. Pinned Artifacts & Commits
@@ -25,4 +25,4 @@
   - `qwen4-stop` drained cleanly to `0` GPU compute processes and restored `powerprofilesctl get == balanced`.
 - **ICM Link & Index Check:** `python3 -I _tools/index.py` refreshed all 4 map indexes; `python3 -I _tools/links.py` exited `0` (`0 broken`).
 - **Privacy & Secret Scan (`git ls-files`):** `0` HF/GitHub/AWS tokens, `0` personal emails, `0` tracked files under `box-home/`, `models/`, `engines/`, or `.env`.
-- **External Push Status:** No remote configured and nothing pushed to GitHub or Hugging Face (awaiting explicit user approval).
+- **External Push Status:** Public GitHub repo `https://github.com/para-a/qwen4-35b-a3b-rtx5070ti-engine` (`main` pushed after explicit user confirmation; configs, patches, scripts, and ICM docs only — zero weights, zero secrets). Nothing uploaded to Hugging Face (local-only per user preference).
