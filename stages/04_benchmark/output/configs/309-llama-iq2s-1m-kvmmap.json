@@ -1,0 +1,40 @@
+{
+  "name": "309-llama-iq2s-1m-kvmmap",
+  "base_url": "http://127.0.0.1:8000",
+  "model": "qwen4-iq2s-1m",
+  "launch": [
+    "env",
+    "LLAMA_KV_MMAP_DIR=/home/para/qwen4-engine/box-home/tmp/kv-mmap",
+    "GGML_CUDA_FA_VEC_QUANT_MAX_Q=2",
+    "LLAMA_DRAFT_HEAD_PROXY=128",
+    "bash", "/home/para/qwen4-engine/scripts/launch_llama.sh",
+    "-m", "/home/para/qwen4-engine/models/gguf/Qwen4-35B-A3B-Uncensored-GSQ-RCO-IQ2_S-00001-of-00002.gguf",
+    "-a", "qwen4-iq2s-1m",
+    "--load-mode", "mmap", "--lazy-mode", "on", "-ngl", "99", "-fit", "off",
+    "-ot", "per_layer_token_embd=CPU,token_embd\\.weight=CPU",
+    "-c", "1048576", "-ub", "256", "-np", "1", "-fa", "on",
+    "-ctk", "q4_0", "-ctv", "q4_0",
+    "--spec-type", "none",
+    "--cache-ram", "4096"
+  ],
+  "stop": ["bash", "/home/para/qwen4-engine/scripts/stop_server.sh"],
+  "health_timeout_s": 300,
+  "concurrency": 1,
+  "prefill_lengths": [4096, 32768],
+  "extra_body": {
+    "chat_template_kwargs": {
+      "reasoning_effort": "off",
+      "enable_thinking": false
+    }
+  },
+  "temperature": 0.6,
+  "memory": {
+    "cap_gib": 15.0,
+    "probe": [
+      "env", "VRAM_CAP_MIB=15360", "RAM_CAP_MIB=27648", "SWAP_CAP_MIB=64",
+      "bash", "/home/para/qwen4-engine/scripts/mem_probe.sh", "qwen4-engine"
+    ],
+    "interval_s": 3
+  },
+  "require_ac": true
+}

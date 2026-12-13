@@ -54,26 +54,42 @@ while [ "$i" -lt "${#args[@]}" ]; do
   case "$a" in
     --ple-io)
       if [ $((i + 1)) -ge "${#args[@]}" ]; then
-        echo "ERROR: --ple-io requires a value (only 'direct' is permitted on this host)" >&2
+        echo "ERROR: --ple-io requires a value ('direct', or 'ram' with BASALT_ALLOW_PLE_RAM=1)" >&2
         exit 2
       fi
       val="${args[$((i + 1))]}"
       if [ "$val" != "direct" ]; then
-        echo "ERROR: --ple-io $val is forbidden on this 30.89 GiB RAM host (causes OOM/zram swap); use --ple-io direct." >&2
-        exit 2
+        if [ "$val" = "ram" ] && [ "${BASALT_ALLOW_PLE_RAM:-0}" = "1" ]; then
+          avail_mib=$(awk '/^MemAvailable:/ {printf "%d\n", int($2/1024)}' /proc/meminfo)
+          if [ "${avail_mib:-0}" -lt 16384 ]; then
+            echo "ERROR: --ple-io ram refused: MemAvailable=${avail_mib} MiB (< 16,384 MiB floor for 10.73 GiB PLE table)." >&2
+            exit 2
+          fi
+        else
+          echo "ERROR: --ple-io $val is forbidden on this 30.89 GiB RAM host (causes OOM/zram swap); use --ple-io direct (or set BASALT_ALLOW_PLE_RAM=1 for 100%-GPU-resident packs)." >&2
+          exit 2
+        fi
       fi
       has_ple_io=1
-      norm_args+=("--ple-io" "direct")
+      norm_args+=("--ple-io" "$val")
       i=$((i + 2))
       ;;
     --ple-io=*)
       val="${a#--ple-io=}"
       if [ "$val" != "direct" ]; then
-        echo "ERROR: --ple-io=$val is forbidden on this 30.89 GiB RAM host (causes OOM/zram swap); use --ple-io direct." >&2
-        exit 2
+        if [ "$val" = "ram" ] && [ "${BASALT_ALLOW_PLE_RAM:-0}" = "1" ]; then
+          avail_mib=$(awk '/^MemAvailable:/ {printf "%d\n", int($2/1024)}' /proc/meminfo)
+          if [ "${avail_mib:-0}" -lt 16384 ]; then
+            echo "ERROR: --ple-io=ram refused: MemAvailable=${avail_mib} MiB (< 16,384 MiB floor for 10.73 GiB PLE table)." >&2
+            exit 2
+          fi
+        else
+          echo "ERROR: --ple-io=$val is forbidden on this 30.89 GiB RAM host (causes OOM/zram swap); use --ple-io direct (or set BASALT_ALLOW_PLE_RAM=1 for 100%-GPU-resident packs)." >&2
+          exit 2
+        fi
       fi
       has_ple_io=1
-      norm_args+=("--ple-io" "direct")
+      norm_args+=("--ple-io" "$val")
       i=$((i + 1))
       ;;
     --config)
@@ -306,6 +322,22 @@ except Exception:
     sys.exit(1)
 PY
     then
+      # Evict clean startup file cache of .basalt files now that weights are in VRAM/RAM
+      # (PLE uses O_DIRECT). Prevents CachyOS vm.swappiness=150 from swapping live anon/KV RAM.
+      python3 - "$ROOT/models" <<'PY' >/dev/null 2>&1 || true
+import glob, os, sys
+for pat in ("basalt/*.basalt", "gguf/**/*.gguf"):
+    for p in glob.glob(os.path.join(sys.argv[1], pat), recursive=True):
+        if os.path.isfile(p) and not os.path.islink(p):
+            try:
+                fd = os.open(p, os.O_RDONLY)
+                try:
+                    os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
+                finally:
+                    os.close(fd)
+            except OSError:
+                pass
+PY
       exit 0
     fi
     if [ "$(date +%s)" -ge "$deadline" ]; then

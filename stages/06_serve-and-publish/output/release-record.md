@@ -16,7 +16,7 @@
   - [bin/qwen4-stop](../../../bin/qwen4-stop) <- `~/.local/bin/qwen4-stop`
   - [best-config.json](../../../best-config.json) & [README.md](../../../README.md)
   - Updated `scripts/gpu_lock.sh` to `flock -o` (`--close`, verified `open_fds: [0, 1, 2, 3]`, zero leaked lock FD).
-- **7 promoted modes:** `fast` *(default, Track C2 `tanarchy IQ3_XXS` + `incoai` DFlash2 64K)*, `long` *(C2 256K `--kv-resident 20480`)*, `turbo` *(C1 `SC117` NVFP4 MTP 64K, documented `ja` caveat)*, `llama-fast` *(Track B `Q2_K_XL` MTP `k=2` + `1bProxy=128` 64K)*, `llama-dflash` *(Track B `Q2_K_XL` `incoai` DFlash2 `n=5` 64K/128K)*, `desktop-safe` *(Track B `IQ2_S` MTP `k=2` + `LLAMA_KV_MMAP_DIR`, `12.4 GiB`)*, and `ultra-512k` *(Track B `Q2_K_XL` 512K `LLAMA_KV_MMAP_DIR`)*.
+- **8 promoted modes:** `fast` *(default, Track C2 `tanarchy IQ3_XXS` + `incoai` DFlash2 + `--kv nvfp4` + `--vision dynamic` 64K)*, `long` *(C2 256K `--kv nvfp4 --kv-resident 20480 --vision dynamic`)*, `1m` *(C2 `1,048,576` native 1M `--kv nvfp4 --kv-resident 20480 --vision dynamic`, 7/7 PASS w/ `3/3` needles @ `524K` & `986K`)*, `turbo` *(C1 `SC117` NVFP4 MTP + `--kv nvfp4` + `--vram-reserve-mib 350` 64K, documented `ja` caveat)*, `llama-fast` *(Track B `Q2_K_XL` MTP `k=2` + `1bProxy=128` 64K)*, `llama-dflash` *(Track B `Q2_K_XL` `incoai` DFlash2 `n=5` 64K/128K)*, `desktop-safe` *(Track B `IQ2_S` MTP `k=2` + `LLAMA_KV_MMAP_DIR`, `12.4 GiB`)*, and `ultra-512k` *(Track B `Q2_K_XL` 512K `LLAMA_KV_MMAP_DIR`)*. Plus optional `--disk-cache` (16 GiB NVMe conversation cache) and `--no-vision`.
 
 ## 3. Live Smoke, Link, & Privacy Audit Receipts
 - **Live `qwen4-serve --mode fast` verification:**

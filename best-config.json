@@ -1,7 +1,7 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "project": "qwen4-35b-a3b-rtx5070ti-engine",
-  "qualified_date_utc": "2026-12-12",
+  "qualified_date_utc": "2026-12-13",
   "default_mode": "fast",
   "hardware": {
     "gpu": "NVIDIA GeForce RTX 5070 Ti (sm_120, 70 SMs, 16,303 MiB GDDR7)",
@@ -13,10 +13,12 @@
       "oc_bf16_gemv": 989.9
     },
     "caps": {
-      "model_vram_gib": 14.0,
+      "model_vram_gib_dynamic": 15.0,
+      "vram_reserve_mib": 350,
       "total_gpu_mib": 16050,
-      "anon_rss_gib": 24.5,
-      "cgroup_swap_mib": 64
+      "anon_rss_gib": 27.0,
+      "ram_reserve_mib": 3072,
+      "cgroup_swap_mib_default": 64
     }
   },
   "engines": {
@@ -72,28 +74,75 @@
     "fast": {
       "engine": "basalt",
       "track": "C2",
-      "role": "Primary quality, multilingual (0 Hanzi leak), & speed default",
+      "role": "Primary quality, multilingual (0 Hanzi leak), vision-enabled, & speed default (--kv nvfp4)",
       "context": 65536,
       "launch_cmd": "qwen4-serve --mode fast",
-      "benchmark_oc": {"decode_off_tps": 293.81, "decode_on_tps": 267.09, "pp4k_tps": 7425, "pp32k_tps": 8701, "vram_gib": 13.29},
+      "benchmark_oc": {
+        "decode_off_tps_light_int8": 293.81,
+        "decode_off_tps_heavy_nvfp4": 281.87,
+        "decode_on_tps": 267.09,
+        "pp4k_tps": 6843,
+        "pp32k_tps": 8525,
+        "vram_gib": 12.72
+      },
       "quality_gate": {"verdict": "7/7 PASS", "log": "logs/gate_c2_tanarchy_iq3xxs_64k.json", "cgroup_swap_mib": 0}
     },
     "long": {
       "engine": "basalt",
       "track": "C2",
-      "role": "256K long-context champion (100% GPU-resident GSQ-RCO IQ3_XXS)",
+      "role": "256K long-context champion (GSQ-RCO IQ3_XXS + --kv nvfp4 --kv-resident 20480 + vision)",
       "context": 262144,
       "launch_cmd": "qwen4-serve --mode long",
-      "benchmark_oc": {"decode_off_tps": 293.62, "decode_105k_tps": 267.90, "pp105k_tps": 9033.1, "vram_gib": 13.29},
+      "benchmark_oc": {
+        "decode_off_tps_light": 293.62,
+        "decode_off_tps_heavy_nvfp4": 273.85,
+        "decode_105k_tps": 267.90,
+        "pp32k_tps_nvfp4": 8341,
+        "pp105k_tps": 9033.1,
+        "vram_gib": 12.61,
+        "anon_rss_gib": 10.46
+      },
       "quality_gate": {"verdict": "7/7 PASS", "needles_100pct": "3/3 @ 246,449 tok (27.32s)", "log": "logs/gate_c2_tanarchy_iq3xxs_256k.json", "cgroup_swap_mib": 0}
+    },
+    "1m": {
+      "engine": "basalt",
+      "track": "C2",
+      "role": "Full 1,048,576 native 1M context champion (GSQ-RCO IQ3_XXS + --kv nvfp4 --kv-resident 20480 + vision)",
+      "context": 1048576,
+      "launch_cmd": "qwen4-serve --mode 1m",
+      "benchmark_oc": {
+        "decode_off_tps_heavy": 261.45,
+        "decode_524k_tps": 201.3,
+        "decode_986k_tps": 216.2,
+        "pp32k_tps": 8369.2,
+        "pp524k_tps": 7666,
+        "pp986k_tps": 6765,
+        "vram_gib": 12.60,
+        "anon_rss_gib_short": 13.52,
+        "anon_rss_gib_986k_peak": 18.55
+      },
+      "quality_gate": {
+        "verdict": "7/7 PASS",
+        "needles_50pct": "3/3 @ 524,283 tok (68.7s)",
+        "needles_100pct": "3/3 @ 985,528 tok (146.2s)",
+        "log": "logs/gate_c2_tanarchy_iq3xxs_1m_nvfp4.json",
+        "notes": "0 MiB swap up to 524K; under 2.5-3.2 GiB desktop load peak 986K uses 0.26-1.6 GiB in-RAM zram0 compression (0 disk swap)"
+      }
     },
     "turbo": {
       "engine": "basalt",
       "track": "C1",
-      "role": "Max English decode & NVFP4 prefill speed (caveat: lacks LPFchan v3.2; prior ja Hanzi slip observed)",
+      "role": "Max English decode & NVFP4 prefill speed (--kv nvfp4 + --vram-reserve-mib 350; caveat: lacks LPFchan v3.2)",
       "context": 65536,
       "launch_cmd": "qwen4-serve --mode turbo",
-      "benchmark_oc": {"decode_off_tps": 357.19, "decode_on_tps": 321.60, "pp4k_tps": 7807, "pp32k_tps": 13252, "vram_gib": 13.28},
+      "benchmark_oc": {
+        "decode_off_tps_light": 357.19,
+        "decode_off_tps_heavy_nvfp4": 309.65,
+        "decode_on_tps": 321.60,
+        "pp4k_tps_nvfp4": 11229.8,
+        "pp32k_tps_nvfp4": 14061.7,
+        "vram_gib": 12.62
+      },
       "quality_gate": {"verdict": "7/7 PASS (with ja Hanzi caveat)", "log": "logs/gate_c1_sc117_mtp_64k_final.json", "cgroup_swap_mib": 0}
     },
     "llama-fast": {

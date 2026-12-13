@@ -2,12 +2,12 @@
 # qwen4-serve — Self-contained, paru-Syu-immune local inference launcher for
 # abliterated Qwen4-35B-A3B on RTX 5070 Ti (sm_120, 16 GB).
 # Runs inside the frozen `qwen4-engine` Distrobox (Ubuntu 24.04 + CUDA 13.0.2) across:
-#   - Track C: Native Blackwell sm_120 Basalt v0.7.2-174 (C2 tanarchy IQ3_XXS + incoai DFlash2; C1 SC117 NVFP4)
+#   - Track C: Native Blackwell sm_120 Basalt v0.7.2-174 (C2 tanarchy IQ3_XXS + incoai DFlash2, 64K/256K/1M; C1 SC117 NVFP4)
 #   - Track B: Custom Blackwell sm_120 llama.cpp (14 patches incl. Q4_0 KV MMA, 1-bit Head Proxy, LLAMA_KV_MMAP_DIR)
 #
 # Usage:
-#   qwen4-serve [--mode fast|long|turbo|llama-fast|llama-dflash|desktop-safe|ultra-512k]
-#               [--ctx N] [--cache-ram N] [--host 127.0.0.1] [--port 8000] [--no-autofit] [--status]
+#   qwen4-serve [--mode fast|long|1m|turbo|llama-fast|llama-dflash|desktop-safe|ultra-512k]
+#               [--ctx N] [--cache-ram N] [--disk-cache] [--no-vision] [--host 127.0.0.1] [--port 8000] [--no-autofit] [--status]
 set -euo pipefail
 
 ROOT="/home/para/qwen4-engine"
@@ -18,33 +18,39 @@ PORT="8000"
 CTX_OVERRIDE=""
 CACHE_RAM="4096"
 AUTOFIT=1
+VISION_ENABLED=1
+DISK_CACHE=0
 
 usage() {
   cat <<'EOF'
 Usage: qwen4-serve [OPTIONS]
 
-Qualified Modes (all verified <= 14.0 GiB VRAM, 0 MiB cgroup swap, 7/7 quality+needle gates PASS):
-  --mode fast         (default, Track C2)  64K ctx | Basalt tanarchy IQ3_XXS + incoai DFlash2 | 293.8 OFF / 267.1 ON | 8,701 pp32k | 13.3-13.6 GiB | 6/6 Hanzi-clean
-  --mode long         (Track C2)          256K ctx | Basalt tanarchy IQ3_XXS + incoai DFlash2 | 293.6 short / 267.9 @ 105K | 9,033 pp | 13.3-13.6 GiB | 3/3 @ 246K
-  --mode turbo        (Track C1*)          64K ctx | Basalt SC117 NVFP4 + MTP                 | 357.2 OFF / 321.6 ON | 13,252-13,824 pp32k | 13.3-13.6 GiB (*ja Hanzi caveat)
-  --mode llama-fast   (Track B)            64K ctx | llama.cpp Q2_K_XL + MTP k=2 + 1bProxy128 | 279.9 OFF / 244.8 ON | 5,827 pp32k | 13.6-14.0 GiB | ~2.6s boot
-  --mode llama-dflash (Track B)        64K/128K ctx| llama.cpp Q2_K_XL + incoai DFlash2 n=5   | 271.3 OFF (390 Py) / 224.9 ON | 6,897 pp32k | 13.4-13.9 GiB
-  --mode desktop-safe (Track B)        64K/256K ctx| llama.cpp IQ2_S + MTP k=2 + KV-mmap      | 262.8 OFF / 229.4 ON | 4,866 pp32k | 12.4-12.7 GiB (heavy-desktop safe)
-  --mode ultra-512k   (Track B)           512K ctx | llama.cpp Q2_K_XL + LLAMA_KV_MMAP_DIR    | 125.4 @ 105K | 3,023 pp | 13.7 GiB | 3/3 needles @ 105K
+Qualified Modes (all verified <= 15.0 GiB dynamic VRAM, total GPU <= 16,050 MiB, 7/7 quality+needle gates PASS):
+  --mode fast         (default, Track C2)    64K ctx | Basalt tanarchy IQ3_XXS + incoai DFlash2 + nvfp4 KV + vision | 282-294 OFF / 267 ON | 8.5-8.7K pp32k | 12.7-13.6 GiB
+  --mode long         (Track C2)            256K ctx | Basalt tanarchy IQ3_XXS + incoai DFlash2 + nvfp4 KV + vision | 274-294 short / 268 @ 105K | 8.3-9.0K pp | 3/3 @ 246K
+  --mode 1m           (Track C2)        1,048,576 ctx| Basalt tanarchy IQ3_XXS + incoai DFlash2 + nvfp4 KV + vision | 261.5 short / 171-216 @ 986K | 6.7-8.4K pp | 3/3 @ 524K & 986K
+  --mode turbo        (Track C1*)            64K ctx | Basalt SC117 NVFP4 + MTP + nvfp4 KV + vision                 | 310-357 OFF / 322 ON | 11.2K pp4k / 14.1K pp32k (*ja caveat)
+  --mode llama-fast   (Track B)              64K ctx | llama.cpp Q2_K_XL + MTP k=2 + 1bProxy128                     | 279.9 OFF / 244.8 ON | 5,827 pp32k | 13.6-14.0 GiB | ~2.6s boot
+  --mode llama-dflash (Track B)          64K/128K ctx| llama.cpp Q2_K_XL + incoai DFlash2 n=5                       | 271.3 OFF (390 Py) / 224.9 ON | 6,897 pp32k | 13.4-13.9 GiB
+  --mode desktop-safe (Track B)          64K/256K ctx| llama.cpp IQ2_S + MTP k=2 + KV-mmap                          | 262.8 OFF / 229.4 ON | 4,866 pp32k | 12.4-12.7 GiB (heavy-desktop)
+  --mode ultra-512k   (Track B)             512K ctx | llama.cpp Q2_K_XL + LLAMA_KV_MMAP_DIR                        | 125.4 @ 105K | 3,023 pp | 13.7 GiB | 3/3 needles @ 105K
 
 Options:
-  --ctx N         Override context window size (e.g. 131072 for llama-dflash, 262144 for desktop-safe)
+  --ctx N         Override context window size (e.g. 131072 for llama-dflash, 262144 for desktop-safe, 524288 for 1m)
   --cache-ram N   Track B DDR5 prefix-cache RAM budget in MiB (default: 4096, 0 to disable)
+  --disk-cache    Track C: enable 16 GiB NVMe conversation cache (models/conv-cache) for fast multi-turn reload
+  --no-vision     Track C: disable --vision dynamic (image/video encoder borrows slots only when used; 0 idle VRAM)
   --host ADDR     Bind address (default: 127.0.0.1)
   --port PORT     Listen port (default: 8000)
-  --no-autofit    Disable automatic fallback to desktop-safe when live free GPU VRAM is tight
+  --no-autofit    Disable automatic fallback to desktop-safe when live free GPU VRAM is very tight (< 11.5 GiB)
   --status        Show running server health, loaded model, GPU VRAM, and memory probe status
   -h, --help      Show this help
 
 Notes:
-  - Live-probes free GPU VRAM with ~800 MiB desktop cushion and stops any sibling `qwen-serve` first.
-  - Drops stale clean page cache (`POSIX_FADV_DONTNEED`) on idle weight files when switching tiers.
-  - Track C1 (`--mode turbo`) lacks LPFchan v3.2 and showed a `ja` Simplified-Hanzi slip (`发生时`); use `--mode fast` or `--mode long` for multilingual & default serving.
+  - Track C modes dynamically use available GPU VRAM (--vram-reserve-mib 350, up to ~15.0 GiB on idle desktop, auto-scaling
+    cleanly down to ~12.2 GiB under heavy desktop apps) and --ram-reserve-mib 3072 on the 30.89 GiB host.
+  - Evicts stale clean model file page cache (POSIX_FADV_DONTNEED) before launch and after load.
+  - Track C1 (--mode turbo) lacks LPFchan v3.2 and showed a ja Simplified-Hanzi slip; use fast/long/1m for multilingual.
   - Use `qwen4-stop` to drain the server cleanly and restore `balanced` host power mode.
 EOF
 }
@@ -54,6 +60,8 @@ while [ $# -gt 0 ]; do
     --mode)       MODE="${2:?}"; shift 2 ;;
     --ctx)        CTX_OVERRIDE="${2:?}"; shift 2 ;;
     --cache-ram)  CACHE_RAM="${2:?}"; shift 2 ;;
+    --disk-cache) DISK_CACHE=1; shift ;;
+    --no-vision)  VISION_ENABLED=0; shift ;;
     --host)       HOST="${2:?}"; shift 2 ;;
     --port)       PORT="${2:?}"; shift 2 ;;
     --no-autofit) AUTOFIT=0; shift ;;
@@ -64,7 +72,7 @@ while [ $# -gt 0 ]; do
       else
         echo "Server not responding on http://${HOST}:${PORT}"
       fi
-      bash "$ROOT/scripts/mem_probe.sh" qwen4-engine --verbose || true
+      VRAM_CAP_MIB=15360 RAM_CAP_MIB=27648 bash "$ROOT/scripts/mem_probe.sh" qwen4-engine --verbose || true
       nvidia-smi --query-gpu=name,temperature.gpu,power.draw,memory.used,memory.free --format=csv
       nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv
       exit 0
@@ -83,13 +91,14 @@ fi
 free_mib=$(nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits 2>/dev/null | head -n1 | tr -dc '0-9' || true)
 free_mib="${free_mib:-14500}"
 
-# Live VRAM auto-tiering (~800 MiB desktop cushion above model VRAM)
+# Live VRAM auto-tiering: Track C Basalt auto-scales smoothly down to ~11.5 GiB free VRAM;
+# Track B fixed-weight modes fall back to desktop-safe if live headroom is tight.
 ORIG_MODE="$MODE"
 if [ "$AUTOFIT" -eq 1 ]; then
   case "$MODE" in
-    fast|long|turbo)
-      if [ "$free_mib" -lt 13400 ]; then
-        echo "WARN: free GPU VRAM is ${free_mib} MiB (< 13,400 MiB cushion for $MODE); auto-falling back to --mode desktop-safe (IQ2_S, ~12.4 GiB)." >&2
+    fast|long|1m|turbo)
+      if [ "$free_mib" -lt 11500 ]; then
+        echo "WARN: free GPU VRAM is ${free_mib} MiB (< 11,500 MiB floor for $MODE); auto-falling back to --mode desktop-safe (IQ2_S, ~12.4 GiB)." >&2
         MODE="desktop-safe"
       fi
       ;;
@@ -123,6 +132,17 @@ GGUF_Q2KXL="$ROOT/models/gguf/Qwen4-35B-A3B-Uncensored-GSQ-RCO-Q2_K_XL-00001-of-
 GGUF_IQ2S="$ROOT/models/gguf/Qwen4-35B-A3B-Uncensored-GSQ-RCO-IQ2_S-00001-of-00002.gguf"
 DFLASH_INCOAI="$ROOT/models/dflash2/incoai-dflash2-Qwen4-35B-A3B-Q4_K_M.gguf"
 
+VISION_ARGS=()
+if [ "$VISION_ENABLED" -eq 1 ]; then
+  VISION_ARGS=(--vision dynamic)
+fi
+
+DISK_CACHE_ARGS=()
+if [ "$DISK_CACHE" -eq 1 ]; then
+  mkdir -p "$ROOT/models/conv-cache"
+  DISK_CACHE_ARGS=(--conversation-cache-disk-mib 16384 --conversation-cache-dir "$ROOT/models/conv-cache")
+fi
+
 case "$MODE" in
   fast)
     ENGINE="basalt"
@@ -132,7 +152,10 @@ case "$MODE" in
       "$ACTIVE_MODEL"
       --host "$HOST" --port "$PORT"
       --max-context "$CTX"
-      --kv int8 --ple-io direct --resident-budget-gib 4
+      --kv nvfp4 --ple-io direct --resident-budget-gib 4
+      --vram-reserve-mib 350 --ram-reserve-mib 3072 --checkpoint-pool-mib 512
+      --drafter dflash2
+      "${VISION_ARGS[@]}" "${DISK_CACHE_ARGS[@]}"
     )
     ;;
   long)
@@ -143,7 +166,25 @@ case "$MODE" in
       "$ACTIVE_MODEL"
       --host "$HOST" --port "$PORT"
       --max-context "$CTX"
-      --kv int8 --kv-resident 20480 --ple-io direct --resident-budget-gib 4
+      --kv nvfp4 --kv-resident 20480 --ple-io direct --resident-budget-gib 4
+      --vram-reserve-mib 350 --ram-reserve-mib 3072 --checkpoint-pool-mib 512
+      --drafter dflash2
+      "${VISION_ARGS[@]}" "${DISK_CACHE_ARGS[@]}"
+    )
+    ;;
+  1m)
+    ENGINE="basalt"
+    ACTIVE_MODEL="$C2_BASALT"
+    CTX="${CTX_OVERRIDE:-1048576}"
+    BASALT_ARGS=(
+      "$ACTIVE_MODEL"
+      --host "$HOST" --port "$PORT"
+      --max-context "$CTX"
+      --kv nvfp4 --kv-resident 20480 --ple-io direct --resident-budget-gib 4
+      --vram-reserve-mib 350 --ram-reserve-mib 3072 --checkpoint-pool-mib 256
+      --prompt-cache 1 --stall-seconds 600
+      --drafter dflash2
+      "${VISION_ARGS[@]}" "${DISK_CACHE_ARGS[@]}"
     )
     ;;
   turbo)
@@ -155,7 +196,10 @@ case "$MODE" in
       "$ACTIVE_MODEL"
       --host "$HOST" --port "$PORT"
       --max-context "$CTX"
-      --kv int8 --ple-io direct --resident-budget-gib 8 --drafter mtp
+      --kv nvfp4 --ple-io direct --resident-budget-gib 12
+      --vram-reserve-mib 350 --ram-reserve-mib 3072 --checkpoint-pool-mib 512
+      --drafter mtp
+      "${VISION_ARGS[@]}" "${DISK_CACHE_ARGS[@]}"
     )
     ;;
   llama-fast)
@@ -238,7 +282,7 @@ case "$MODE" in
     )
     ;;
   *)
-    echo "Unknown mode: $MODE (expected: fast, long, turbo, llama-fast, llama-dflash, desktop-safe, ultra-512k)" >&2
+    echo "Unknown mode: $MODE (expected: fast, long, 1m, turbo, llama-fast, llama-dflash, desktop-safe, ultra-512k)" >&2
     exit 1
     ;;
 esac
